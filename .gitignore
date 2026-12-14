@@ -1,0 +1,6 @@
+# personal hand history databases: never publish
+*.sqlite
+*.sqlite-journal
+__pycache__/
+*.pyc
+.DS_Store
