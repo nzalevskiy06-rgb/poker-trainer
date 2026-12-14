@@ -1,5 +1,7 @@
 # Poker Trainer
 
+Play in the browser, nothing to install: **https://nzalevskiy06-rgb.github.io/poker-trainer/** (phone or desktop; first load fetches a 15 MB Python runtime).
+
 Fast no-limit hold'em trainer (2–8 handed, default 8): play hundreds of hands per hour against bots
 with distinct styles, every hand is stored in SQLite, every decision is
 graded, and your aggregate stats are checked for leaks.
@@ -142,7 +144,7 @@ The UI fits a phone screen (stacked table, big tap targets, no hotkey hints on t
    ```
    The terminal prints `On your phone (same Wi-Fi): http://192.168.x.x:8787`; the same address shows in Settings → "Play on your phone". Open it in the phone's browser. If macOS asks whether Python may accept incoming connections, allow it. Only phones on your network can reach it; stop the server to close it. The `poker-trainer-lan` entry in `.claude/launch.json` starts this variant from the app.
 2. **Single file on Android**: send `dist/PokerTrainer.html` to the phone and open it from Files or Downloads; Chrome runs it like on a desktop, hands stay in Chrome's storage.
-3. **Hosted link for any phone, including iPhone**: put `dist/PokerTrainer.html` on any static host (GitHub Pages, Netlify Drop, Cloudflare Pages) and open the link. iPhone cannot run a local HTML file directly, so this or option 1 is the iPhone route. Safari → Share → "Add to Home Screen" makes it a full-screen app icon.
+3. **Hosted link for any phone, including iPhone**: https://nzalevskiy06-rgb.github.io/poker-trainer/ (GitHub Pages serves `docs/index.html`, which `build_standalone.py` writes alongside `dist/PokerTrainer.html`; push to `main` to update it). iPhone cannot run a local HTML file directly, so this or option 1 is the iPhone route. Safari → Share → "Add to Home Screen" makes it a full-screen app icon.
 
 After a hand ends on a phone, tap the result banner to jump to the review; the ▲ button in the tab bar jumps back to the table.
 
