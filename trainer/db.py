@@ -90,6 +90,27 @@ class DB:
             rows = self.conn.execute("SELECT id, raw, review FROM hands ORDER BY id").fetchall()
         return [(r["id"], json.loads(r["raw"]), json.loads(r["review"] or "{}")) for r in rows]
 
+    def merge_from(self, path):
+        """Add the hands from another trainer database that this one lacks (matched by deal time).
+        Returns how many were added."""
+        other = sqlite3.connect(path)
+        other.row_factory = sqlite3.Row
+        try:
+            rows = other.execute("SELECT ts, raw, review FROM hands ORDER BY id").fetchall()
+        finally:
+            other.close()
+        with self.lock:
+            have = {round(r[0], 3) for r in self.conn.execute("SELECT ts FROM hands")}
+        added = 0
+        for r in rows:
+            key = round(r["ts"], 3)
+            if key in have:
+                continue
+            self.save_hand(json.loads(r["raw"]), json.loads(r["review"] or "{}"))
+            have.add(key)
+            added += 1
+        return added
+
     def count(self):
         with self.lock:
             return self.conn.execute("SELECT COUNT(*) FROM hands").fetchone()[0]

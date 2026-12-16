@@ -72,28 +72,102 @@ def top_percent(pct):
 
 
 # Frequencies are probabilities (0..1) for the named line in a typical spot.
+# rfi_scale / three_bet_scale multiply the chart ranges; open_size / three_bet_size are in big blinds / x the open.
 STYLES = {
     "tag": dict(label="TAG", rfi_scale=1.0, three_bet_scale=1.0, limp=0.0, open_size=(2.2, 2.8), trap_pf=0.0,
                 cbet=0.72, barrel=0.55, bluff=0.22, semibluff=0.6, stab=0.4, thin=0.4, station=0.0, float=0.25,
                 slowplay=0.15, checkraise=0.25, donk=0.03, minbet=0.0, overbet=0.05, river_bluff=0.3,
-                fold_pressure=1.0, size_var=0.12),
+                fold_pressure=1.0, size_var=0.12, three_bet_size=(2.8, 3.3), shove_pf=0.0),
     "lag": dict(label="LAG", rfi_scale=1.5, three_bet_scale=1.8, limp=0.0, open_size=(2.5, 3.2), trap_pf=0.0,
                 cbet=0.85, barrel=0.7, bluff=0.45, semibluff=0.8, stab=0.6, thin=0.55, station=0.1, float=0.45,
                 slowplay=0.08, checkraise=0.35, donk=0.05, minbet=0.0, overbet=0.2, river_bluff=0.5,
-                fold_pressure=0.85, size_var=0.2),
+                fold_pressure=0.85, size_var=0.2, three_bet_size=(2.8, 3.5), shove_pf=0.02),
+    "theory": dict(label="Student", rfi_scale=1.15, three_bet_scale=1.4, limp=0.0, open_size=(2.3, 3.0), trap_pf=0.0,
+                   cbet=0.7, barrel=0.6, bluff=0.4, semibluff=0.75, stab=0.5, thin=0.55, station=0.05, float=0.4,
+                   slowplay=0.1, checkraise=0.35, donk=0.02, minbet=0.0, overbet=0.15, river_bluff=0.42,
+                   fold_pressure=0.95, size_var=0.08, three_bet_size=(2.8, 3.3), shove_pf=0.02),
     "fish": dict(label="Fish", rfi_scale=1.4, three_bet_scale=0.5, limp=0.6, open_size=(2.0, 2.3), trap_pf=0.35,
                  cbet=0.4, barrel=0.3, bluff=0.08, semibluff=0.3, stab=0.3, thin=0.65, station=0.55, float=0.45,
                  slowplay=0.35, checkraise=0.1, donk=0.3, minbet=0.4, overbet=0.03, river_bluff=0.12,
-                 fold_pressure=0.7, size_var=0.3),
+                 fold_pressure=0.7, size_var=0.3, three_bet_size=(2.0, 2.6), shove_pf=0.0),
+    "station": dict(label="Station", rfi_scale=1.6, three_bet_scale=0.3, limp=0.7, open_size=(2.0, 2.5), trap_pf=0.2,
+                    cbet=0.35, barrel=0.25, bluff=0.05, semibluff=0.25, stab=0.2, thin=0.5, station=0.85, float=0.6,
+                    slowplay=0.3, checkraise=0.05, donk=0.2, minbet=0.35, overbet=0.02, river_bluff=0.08,
+                    fold_pressure=0.55, size_var=0.3, three_bet_size=(2.0, 2.5), shove_pf=0.0),
+    "gambler": dict(label="Gambler", rfi_scale=1.9, three_bet_scale=1.3, limp=0.4, open_size=(3.0, 4.5), trap_pf=0.1,
+                    cbet=0.6, barrel=0.6, bluff=0.4, semibluff=0.95, stab=0.5, thin=0.6, station=0.5, float=0.55,
+                    slowplay=0.1, checkraise=0.4, donk=0.3, minbet=0.1, overbet=0.3, river_bluff=0.35,
+                    fold_pressure=0.6, size_var=0.4, three_bet_size=(2.5, 4.0), shove_pf=0.08),
     "maniac": dict(label="Maniac", rfi_scale=2.2, three_bet_scale=3.0, limp=0.0, open_size=(3.0, 4.0), trap_pf=0.0,
                    cbet=0.95, barrel=0.85, bluff=0.65, semibluff=0.9, stab=0.8, thin=0.7, station=0.35, float=0.5,
                    slowplay=0.0, checkraise=0.5, donk=0.25, minbet=0.0, overbet=0.35, river_bluff=0.6,
-                   fold_pressure=0.6, size_var=0.35),
+                   fold_pressure=0.6, size_var=0.35, three_bet_size=(3.0, 5.0), shove_pf=0.1),
     "nit": dict(label="Nit", rfi_scale=0.8, three_bet_scale=0.7, limp=0.0, open_size=(2.5, 3.0), trap_pf=0.3,
                 cbet=0.55, barrel=0.35, bluff=0.05, semibluff=0.3, stab=0.15, thin=0.15, station=0.0, float=0.08,
                 slowplay=0.3, checkraise=0.15, donk=0.02, minbet=0.0, overbet=0.0, river_bluff=0.05,
-                fold_pressure=1.4, size_var=0.1),
+                fold_pressure=1.4, size_var=0.1, three_bet_size=(3.0, 3.5), shove_pf=0.0),
+    "omc": dict(label="OMC", rfi_scale=0.7, three_bet_scale=0.3, limp=0.5, open_size=(3.0, 4.5), trap_pf=0.5,
+                cbet=0.45, barrel=0.3, bluff=0.02, semibluff=0.2, stab=0.1, thin=0.1, station=0.2, float=0.1,
+                slowplay=0.35, checkraise=0.1, donk=0.1, minbet=0.1, overbet=0.0, river_bluff=0.02,
+                fold_pressure=1.3, size_var=0.15, three_bet_size=(3.0, 4.0), shove_pf=0.0),
 }
+
+# What each type is and how to beat it (shown in Settings; the live 1/1-1/2 field guide).
+STYLE_INFO = {
+    "tag": dict(desc="Solid regular: tight-aggressive, c-bets dry boards, folds when beaten.",
+                exploit="Steal their blinds, 3-bet their late opens, fold to their turn/river raises. Don't pay off big river bets. Little to win here; play small pots."),
+    "lag": dict(desc="Wide ranges, 3-bets light, barrels, floats.",
+                exploit="Tighten up and let them bluff into you: call down with top pair, slowplay strong hands, 3-bet/4-bet premiums for value. Don't bluff-catch with nothing; don't try to out-bluff them."),
+    "theory": dict(desc="Math student: balanced ranges, textbook sizes, 3-bets light, bluffs at the 'right' frequency. Over-bluffs rivers, folds too much to 4-bets.",
+                   exploit="Play solid; no soft spot preflop. Call down a bit wider vs their river bets (they bluff enough), 4-bet bluff more (they fold), keep pots small OOP with marginal hands, never bluff them multiway."),
+    "fish": dict(desc="Limps, calls with any pair or draw, min-bets, slowplays, folds to real pressure sometimes.",
+                 exploit="Isolate their limps with a raise, value bet three streets with top pair, size up, never bluff. Their raise means a real hand: fold anything but strong."),
+    "station": dict(desc="Calling station: calls every street with anything, almost never raises, folds nothing to one bet.",
+                    exploit="Bet for value every street, big. Second pair is a value bet. Never bluff. If they raise, fold unless you hold near the nuts."),
+    "gambler": dict(desc="Loose and wild: opens big, chases every draw, overbets with draws, calls off stacks.",
+                    exploit="Charge draws with big bets on wet boards, call their raises with top pair or better, don't fold strong hands on scary rivers. Don't bluff; let them bluff. Keep a full stack: they pay off."),
+    "maniac": dict(desc="Opens huge, 3-bets anything, overbets, bluff-raises, shoves.",
+                   exploit="Tighten preflop, flat strong hands, let them bet into you and call down with medium strength (top pair, even second pair on blank runouts). 4-bet premiums for value. Don't bluff."),
+    "nit": dict(desc="Premium hands only; every bet means it.",
+                exploit="Steal their blinds relentlessly, fold to their 3-bets and raises unless premium, c-bet once and give up when called. Their raise = fold everything but the nuts."),
+    "omc": dict(desc="Old man coffee: tight-passive, limps pairs and suited cards to set-mine, limp-reraises AA/KK, raises only with the nuts, never bluffs.",
+                exploit="Iso-raise their limps, c-bet once, give up when called unless you improve. Fold to any raise unless you hold the nuts. Respect their 3-bet (QQ+/AK). Value bet thin: they call with any pair."),
+}
+
+# Per-seat tuning knobs exposed in Settings (key in STYLES, user label, min, max, step, what it does).
+KNOBS = [
+    dict(key="rfi_scale", label="Preflop looseness", min=0.4, max=2.5, step=0.05, hint="x the chart opening range (1 = chart)"),
+    dict(key="three_bet_scale", label="3-bet frequency", min=0.2, max=3.0, step=0.05, hint="x the chart 3-bet range"),
+    dict(key="limp", label="Limps", min=0.0, max=0.9, step=0.05, hint="how often they limp instead of raising"),
+    dict(key="trap_pf", label="Limp-traps AA/KK", min=0.0, max=0.7, step=0.05, hint="limp-reraise frequency with premiums"),
+    dict(key="cbet", label="C-bets", min=0.0, max=1.0, step=0.05, hint="flop continuation bet frequency"),
+    dict(key="barrel", label="Barrels turn", min=0.0, max=1.0, step=0.05, hint="second barrel frequency"),
+    dict(key="bluff", label="Bluffs", min=0.0, max=0.8, step=0.05, hint="bluff raises, stabs, floats"),
+    dict(key="river_bluff", label="River bluffs", min=0.0, max=0.8, step=0.05, hint="bets the river with nothing"),
+    dict(key="station", label="Calls down", min=0.0, max=0.9, step=0.05, hint="calls bets with weak hands"),
+    dict(key="fold_pressure", label="Folds to pressure", min=0.5, max=1.6, step=0.05, hint=">1 folds more than correct, <1 less"),
+    dict(key="thin", label="Thin value bets", min=0.0, max=1.0, step=0.05, hint="bets medium hands for value"),
+    dict(key="slowplay", label="Slowplays", min=0.0, max=0.6, step=0.05, hint="checks monsters"),
+    dict(key="overbet", label="Overbets", min=0.0, max=0.5, step=0.05, hint="bets more than the pot"),
+    dict(key="minbet", label="Min-bets", min=0.0, max=0.6, step=0.05, hint="tiny bets"),
+]
+KNOB_KEYS = {k["key"]: k for k in KNOBS}
+
+
+def clean_overrides(params):
+    """Validate user knob overrides: only known keys, clamped to the knob's range."""
+    out = {}
+    for k, v in (params or {}).items():
+        kn = KNOB_KEYS.get(k)
+        if not kn:
+            continue
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            continue
+        out[k] = round(max(kn["min"], min(kn["max"], v)), 3)
+    return out
+
 
 PREMIUM = {"AA", "KK", "QQ", "AKs"}
 
@@ -186,9 +260,10 @@ class TableMemory:
 
 
 class Bot:
-    def __init__(self, style="tag", rng=None, memory=None):
+    def __init__(self, style="tag", rng=None, memory=None, overrides=None):
         self.style = style
-        self.p = STYLES[style]
+        self.p = dict(STYLES[style])
+        self.p.update(clean_overrides(overrides))
         self.rng = rng or random.Random()
         self.memory = memory
 
@@ -326,34 +401,35 @@ class Bot:
                 if p["limp"] and rr < p["limp"] and hand not in PREMIUM:
                     return "call", 0
                 lo, hi = p["open_size"]
-                size = rng.uniform(lo, hi) + n_limp * (0.5 if self.style == "fish" else 1.0)
+                size = rng.uniform(lo, hi) + n_limp * (0.5 if p["limp"] >= 0.4 else 1.0)  # limpers size small
                 if pos == "SB":
                     size += 0.5
                 return "raise", self._commit(seat, self._round(size * bb, bb))
             if sit == "vs_open":
-                if self.style == "fish":
-                    mult = rng.uniform(2.0, 2.6)
-                elif self.style == "maniac":
-                    if rr < 0.1:
-                        return "raise", total
-                    mult = rng.uniform(3.0, 5.0)
-                else:
-                    mult = rng.uniform(2.8, 3.3) if pos not in ("SB", "BB") else rng.uniform(3.3, 4.0)
+                if p["shove_pf"] and rr < p["shove_pf"]:
+                    return "raise", total
+                lo3, hi3 = p["three_bet_size"]
+                mult = rng.uniform(lo3, hi3)
+                if pos in ("SB", "BB"):
+                    mult += 0.5  # out of position: bigger
                 mult += callers * 1.0  # squeeze: one extra open per caller
                 return "raise", self._commit(seat, self._round(cb * mult, bb))
             if sit == "vs_3bet":
-                if self.style == "maniac" and rr < 0.4:
+                if p["shove_pf"] and rr < p["shove_pf"] * 4:
                     return "raise", total
                 to = self._round(cb * rng.uniform(2.2, 2.6), bb)
                 if to > total * 0.35:
                     to = total
                 return "raise", self._commit(seat, to)
             return "raise", total
+        limped = seat.street_invested > 0 and sit == "vs_open" and pos not in ("SB", "BB")
+        if limped and cb <= 6 * bb and (hand[0] == hand[1] or hand in self._scaled(c_set, 1.8)):
+            return "call", 0  # already limped: people call one raise with the hand they limped
         if hand in c_set:
             if sit == "vs_3bet" and p["fold_pressure"] > 1.0 and rr < (p["fold_pressure"] - 1.0):
                 return "fold", 0  # nit gives up marginal 3-bet calls
-            if sit == "vs_open" and self.style == "fish" and hand in PREMIUM:
-                return "raise", self._round(cb * 2.0, bb)  # fish min-3bet with the nuts
+            if sit == "vs_open" and p["minbet"] >= 0.2 and hand in PREMIUM:
+                return "raise", self._round(cb * 2.0, bb)  # min-bettors min-3bet with the nuts
             return "call", 0
         if p["station"] and sit != "vs_4bet+":
             loose = p["station"] * (0.35 if sit == "vs_open" else 0.15)

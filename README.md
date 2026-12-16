@@ -96,34 +96,33 @@ replay with the full action log and all hole cards.
 
 ## Opponents
 
-Five styles over one decision procedure ([trainer/bots.py](trainer/bots.py)).
-Bots read a spot the way a player does, then pick a line with
-style-specific frequencies and noisy, round-number sizing:
+Nine player types, built for live 1/1–1/2 games (Settings → Opponents; pick a seat's type, press **tune** for sliders):
 
-- **Hand tier vs board**: air / weak (bottom pair, ace-high, overcards) /
-  medium (second pair, top pair weak kicker) / top pair good kicker or
-  overpair / two pair+ / near-nuts (sets, nut flush, full house). Draws:
-  flush, open-ended, gutshot, combo, missed draws on the river.
-- **Texture**: dry vs wet (two-tone, monotone, connected), high-card boards,
-  paired boards, scare cards on the turn.
-- **Position and initiative**: c-bet / barrel / give up as aggressor; check
-  to the raiser, check-raise, float in position, stab when checked to,
-  donk (fish), slowplay monsters on dry boards, pot-control medium hands,
-  thin value on the river, bluff with missed draws.
-- **Bet size faced** and stack-to-pot ratio: fold to big bets without a
-  strong hand, commit when short, call small bets light.
-- **Preflop**: charts scaled per style, plus limps, over-limps, limp-traps
-  (nit/fish with AA–QQ), squeezes, style-specific open and 3-bet sizes,
-  min-raises from fish, shoves from maniacs.
-- **Reads**: a shared table memory tracks every player's VPIP, PFR and
-  aggression (and the hero's 3-bet, fold-to-c-bet, showdown rates). Bots
-  bluff a folder more, value-bet a station thinner, call down a maniac
-  lighter, respect a nit's bets, defend wider vs a frequent 3-bettor.
-  Settings tab shows what the table has noticed about you.
+| Type | What they do | How to beat them |
+|---|---|---|
+| TAG | solid regular | steal blinds, 3-bet late opens, fold to turn/river raises |
+| LAG | wide, 3-bets light, barrels | tighten, call down with top pair, let them bluff |
+| Student | math student: balanced, textbook sizes, over-bluffs rivers, folds to 4-bets | solid play, call rivers a bit wider, 4-bet bluff more |
+| Fish | limps, calls any pair/draw, min-bets | isolate limps, value bet three streets, never bluff |
+| Station | calls everything, never folds to one bet | bet big for value every street, second pair is value, zero bluffs |
+| Gambler | opens big, chases draws, overbets, calls off | charge draws, call their raises with top pair+, don't bluff |
+| Maniac | huge opens, 3-bets anything, shoves | tighten, flat strong hands, call down medium strength |
+| Nit | premium hands only | steal relentlessly, fold to their raises |
+| OMC | old man coffee: limps pairs/suited, limp-reraises AA/KK, raises only the nuts | iso-raise limps, one c-bet, fold to any raise unless nuts |
 
-Simulated 8-max, 3000 hands (bb/100): maniac −44, fish −16, TAG ≈ 0,
-nit +19, LAG +35 at a table with two fish: the money flows the way it
-does in real games.
+Table presets: **Live 1/1–1/2 mix** (default), University game, Soft home game, Tough regs, Online mix. Each seat has 14 sliders (preflop looseness, 3-bet frequency, limps, limp-traps, c-bets, barrels, bluffs, river bluffs, calls down, folds to pressure, thin value, slowplays, overbets, min-bets) so you can build the exact player you want to practise exploiting: a station that never folds, a student who 3-bets 3x the chart, a fish who bluffs rivers.
+
+Bots read the table: a shared memory of your VPIP/PFR/3-bet/fold-to-c-bet/showdown rate and every seat's aggression. They bluff a folder more, value-bet a caller thinner, defend wider vs a frequent 3-bettor, call a maniac down lighter. Settings → "What the table has noticed about you" shows the read; it resets with a new table.
+
+Simulation (27,000 hands, all nine types at one table, bb/100): Student +28, LAG +25, TAG +22, Nit +17, Maniac +10, OMC +4, Fish −6, Gambler −10, Station −90.
+
+## Coach
+
+Stats tab → "Coach: how a good player exploits you": a one-line profile (e.g. "fish-type preflop: loose and passive preflop (33/16), aggressive after the flop") followed by what an observant opponent does to you (3-bets you wider because your range is weak, never bluffs you because you call down, …) and the fixes in priority order. It is derived from your VPIP, PFR, 3-bet, fold-to-3-bet, fold-to-c-bet, aggression factor, WTSD, W$SD, c-bet and steal numbers against the full-ring or 6-max targets.
+
+## My hands on the hosted page (owner only)
+
+`build_standalone.py` also encrypts `hands.sqlite` into `docs/data/hands.enc` (gzip + AES-256-CBC + HMAC-SHA256, key derived with PBKDF2 from the passphrase in `.hands_key`, which is gitignored). The hosted page offers "My hands" in Settings: enter the key once per device, or open the private link `…/poker-trainer/#key=<key>` (see `MY_PRIVATE_LINK.txt`, also gitignored). The hands are merged into that browser's storage by deal time, so nothing is duplicated and hands played on the phone are kept. The key stays in that browser; anyone without it sees an empty table. After playing on the Mac, rebuild and push to refresh the snapshot.
 
 ## Design notes (what was borrowed)
 

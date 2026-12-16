@@ -74,7 +74,7 @@
         <span class="pos ${i === st.button ? "btn" : ""}">${i === st.button ? "D · " : ""}${s.position}</span>
         ${net !== null && net !== 0 ? `<span class="net ${net > 0 ? "pos" : "neg"}">${sign(bb(net))}</span>` : ""}
         <div class="name">${s.name}</div>
-        <div class="style">${s.style}</div>
+        <div class="style">${st.styles && st.styles[s.style] ? st.styles[s.style].label : s.style}</div>
         <div class="stack">${fmt(bb(s.stack), 1)} bb${s.allin ? " · ALL-IN" : ""}</div>
         <div class="cards"></div>
         <div class="handname">${s.hand_name || ""}</div></div>`;
@@ -292,6 +292,9 @@
     $("#tab-stats").innerHTML = `
       <h3>${s.hands} hands · ${sign(s.net_bb)} bb · ${s.mistakes_per_100} mistakes/100 · targets: ${T.label || ""}</h3>
       ${chartSVG(s.cumulative)}
+      ${s.coach ? `<h3>Coach: how a good player exploits you</h3><div class="coach"><div class="prof">You play like: <b>${esc(s.coach.profile)}</b></div>
+        ${s.coach.vs_you.map(t => `<div class="vs">${esc(t)}</div>`).join("")}
+        ${s.coach.fixes.length ? `<div class="fixh">Fixes, in order</div>${s.coach.fixes.map((t, i) => `<div class="fix"><b>${i + 1}.</b> ${esc(t)}</div>`).join("")}` : ""}</div>` : ""}
       <h3>Leaks</h3>${leaks}
       <h3>Key stats</h3><div class="grid">${tiles}</div>
       <h3>By position</h3><table class="t"><tr><th>Pos</th><th>Hands</th><th>VPIP</th><th>PFR</th><th>Net bb</th><th>bb/100</th></tr>${pos}</table>
@@ -338,12 +341,38 @@
     showTab("review");
   }
 
+  // ------------------------------------------------------------ my hands (single-file build: encrypted snapshot of the owner's hands)
+  function myHandsHTML() {
+    const PT = window.PT || {}, snap = PT.snapshot;
+    if (!snap) return `<div class="muted">No hand snapshot is published with this copy.</div>`;
+    const status = PT.hasKey && PT.hasKey() ? `<div>Key saved on this device. ${PT.lastSync ? esc(PT.lastSync) : "Synced."}</div><div class="set" style="margin-top:6px"><button id="mh-sync" class="mini">Sync again</button><button id="mh-forget" class="mini">Forget key on this device</button></div>`
+      : `<div>Enter the owner's key to pull them into this browser (merged with whatever is here).</div><div class="set" style="margin-top:6px"><input type="text" id="mh-key" placeholder="key" autocomplete="off" style="width:200px;font:inherit;background:#0f1218;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 8px"><button id="mh-unlock" class="mini">Unlock</button></div>`;
+    return `<div>Snapshot published with this page: <b>${snap.hands} hands</b>, built ${esc((snap.built || "").slice(0, 16).replace("T", " "))}.</div>${status}${PT.lastError ? `<div style="color:var(--major);margin-top:4px">${esc(PT.lastError)}</div>` : ""}`;
+  }
+  function wireMyHands() {
+    const PT = window.PT || {};
+    const refresh = async () => { statsDirty = true; render(await api("/api/state")); renderSettings(); };
+    const un = $("#mh-unlock"); if (un) un.onclick = async () => { un.disabled = true; try { const r = await PT.unlock($("#mh-key").value.trim()); logLine(`<span class="notice">Merged ${r.added} of your hands from the snapshot.</span>`); } catch (e) { PT.lastError = e.message; } await refresh(); };
+    const sy = $("#mh-sync"); if (sy) sy.onclick = async () => { sy.disabled = true; try { const r = await PT.sync(true); logLine(`<span class="notice">Sync: ${r.added} hands added.</span>`); } catch (e) { PT.lastError = e.message; } await refresh(); };
+    const fg = $("#mh-forget"); if (fg) fg.onclick = async () => { PT.forgetKey(); await refresh(); };
+  }
+
   // ------------------------------------------------------------ settings
+  const openKnobs = {};
+  const fmtKnob = (v) => (Math.round(v * 100) / 100).toString();
   function renderSettings() {
-    const cfg = S.cfg, styles = S.styles;
-    const opt = (sel) => Object.entries(styles).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${v}</option>`).join("");
+    const cfg = S.cfg, styles = S.styles, knobs = S.knobs || [], defaults = S.style_defaults || {}, tpresets = S.table_presets || {};
+    const botCfg = (i) => { const b = S.cfg.bots[i - 1]; return typeof b === "string" ? { style: b, params: {} } : (b || { style: "tag", params: {} }); };  // reads S.cfg live: sliders update it without re-rendering
+    const opt = (sel) => Object.entries(styles).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${v.label}</option>`).join("");
     const bots = [];
-    for (let i = 1; i < cfg.players; i++) bots.push(`<div class="set"><label>Seat ${i}</label><select class="bot">${opt(cfg.bots[i - 1] || "tag")}</select></div>`);
+    for (let i = 1; i < cfg.players; i++) {
+      const b = botCfg(i), d = defaults[b.style] || {}, tuned = Object.keys(b.params || {}).length;
+      const sliders = knobs.map(k => { const v = b.params && b.params[k.key] !== undefined ? b.params[k.key] : d[k.key]; return `<div class="knob" title="${esc(k.hint)}"><label>${k.label}</label><input type="range" data-seat="${i}" data-key="${k.key}" min="${k.min}" max="${k.max}" step="${k.step}" value="${v}"><span class="kv">${fmtKnob(v)}</span></div>`; }).join("");
+      bots.push(`<div class="set"><label>Seat ${i}</label><select class="bot" data-seat="${i}">${opt(b.style)}</select><button class="mini knobtoggle" data-seat="${i}">${openKnobs[i] ? "▾" : "▸"} tune${tuned ? " •" : ""}</button><span class="muted" style="font-size:11px">${esc(styles[b.style].desc.split(":")[0].split(".")[0])}</span></div>
+        ${openKnobs[i] ? `<div class="knobs" data-seat="${i}">${sliders}<button class="mini knobreset" data-seat="${i}">reset to ${styles[b.style].label} defaults</button></div>` : ""}`);
+    }
+    const presetBtns = Object.entries(tpresets).map(([k, p]) => `<button class="mini tpreset" data-k="${k}" title="${esc(p.desc || "")}">${esc(p.label)}</button>`).join("");
+    const guide = `<details class="guide"><summary>Player types: what they do and how to beat them</summary>${Object.entries(styles).map(([k, v]) => `<div class="gt"><b>${esc(v.label)}</b> · ${esc(v.desc)}<div class="ex">How to beat them: ${esc(v.exploit)}</div></div>`).join("")}</details>`;
     $("#tab-settings").innerHTML = `
       <h3>Table</h3>
       <div class="set"><label>Players</label><select id="cfg-players">${[2, 3, 4, 5, 6, 7, 8].map(n => `<option ${n === cfg.players ? "selected" : ""}>${n}</option>`).join("")}</select></div>
@@ -353,22 +382,33 @@
       <div class="set"><label>${cfg.mode === "cash" ? "Buy-in (bb)" : "Stack (bb)"}</label><input type="number" id="cfg-stack" value="${cfg.stack_bb}" min="10" max="500"></div>
       ${cfg.mode === "cash" ? '<p class="muted" style="font-size:12px;margin:-4px 0 10px">Your stack carries from hand to hand. Bust → automatic rebuy. Below buy-in between hands → <b>Top up</b> (T). Bots rebuy when under 20 bb.</p>' : ""}
       <div class="set"><label>Reveal all cards at end</label><input type="checkbox" id="cfg-reveal" ${cfg.reveal_all ? "checked" : ""}></div>
-      <h3>Opponents</h3><div id="bots">${bots.join("")}</div>
-      <p class="muted" style="font-size:12px">TAG: solid, c-bets dry boards, folds when beaten · LAG: wide, 3-bets light, barrels, floats · Fish: limps, calls down with any pair or draw, min-bets, slowplays · Maniac: opens big, 3-bets anything, overbets, bluff-raises · Nit: premium hands only, bets mean it</p>
+      <h3>Opponents</h3>
+      <div class="presets-row">${presetBtns}</div>
+      <div id="bots">${bots.join("")}</div>
+      <p class="muted" style="font-size:12px">"tune" opens sliders for that seat: make a station that never folds, a student who 3-bets everything, a fish who bluffs rivers. The dot marks a tuned seat.</p>
+      ${guide}
       <h3>What the table has noticed about you</h3>
       <div class="read">${(S.read && S.read.labels ? S.read.labels : []).map(t => `<div>· ${esc(t)}</div>`).join("")}
         ${S.read && S.read.hands >= 8 ? `<div class="muted" style="margin-top:4px">${S.read.hands} hands watched · VPIP ${Math.round(S.read.vpip * 100)}% · PFR ${Math.round(S.read.pfr * 100)}% · 3-bet ${Math.round(S.read.three_bet * 100)}% · fold to c-bet ${Math.round(S.read.fold_cbet * 100)}% · WTSD ${Math.round(S.read.wtsd * 100)}%</div>` : ""}</div>
       <p class="muted" style="font-size:12px">Bots adapt: they bluff a folder more, value-bet a caller thinner, defend wider against a frequent 3-bettor, and call down a maniac lighter. They also read each other. Resets with a new table.</p>
       <button id="cfg-apply">Start new table</button>
+      ${window.PT_STANDALONE ? `<h3>My hands (owner only)</h3><div class="read" id="myhands">${myHandsHTML()}</div>` : ""}
       ${S.lan_urls && S.lan_urls.length ? `<h3>Play on your phone</h3><p class="muted" style="font-size:12px">Same Wi-Fi: open ${S.lan_urls.map(u => `<b style="color:var(--text)">${esc(u)}</b>`).join(" or ")} in the phone's browser. Same table, same hand database as here.</p>` : ""}
       <h3>Data</h3>
       <div class="set"><button id="cfg-export">Export all hands (JSON)</button><button id="cfg-clear" class="danger">Delete all stored hands</button></div>
       ${window.PT_STANDALONE ? `<p class="muted" style="font-size:12px">Single-file build: hands are stored ${window.PT.persistent ? "in this browser's storage (same file in the same browser → same hands)" : "<b>only until this tab closes</b> (browser storage unavailable here)"}. Save the database file to keep a copy or move it to another computer.</p>
       <div class="set"><button id="cfg-savedb">Save database file</button><button id="cfg-loaddb">Load database file…</button><input type="file" id="cfg-loadfile" accept=".sqlite,.sqlite3,.db" class="hidden"></div>` : ""}`;
     $("#cfg-players").onchange = () => { const n = parseInt($("#cfg-players").value, 10); S.cfg = { ...S.cfg, players: n }; renderSettings(); };
+    const setBot = (i, b) => { const list = [...S.cfg.bots]; while (list.length < i) list.push({ style: "tag", params: {} }); list[i - 1] = b; S.cfg = { ...S.cfg, bots: list }; };
+    document.querySelectorAll("#bots select.bot").forEach(sel => sel.onchange = () => { setBot(+sel.dataset.seat, { style: sel.value, params: {} }); renderSettings(); });
+    document.querySelectorAll("#bots .knobtoggle").forEach(b => b.onclick = () => { openKnobs[b.dataset.seat] = !openKnobs[b.dataset.seat]; renderSettings(); });
+    document.querySelectorAll("#bots .knobreset").forEach(b => b.onclick = () => { const i = +b.dataset.seat; setBot(i, { style: botCfg(i).style, params: {} }); renderSettings(); });
+    document.querySelectorAll("#bots .knobs input[type=range]").forEach(r => r.oninput = () => { const i = +r.dataset.seat, b = botCfg(i); const params = { ...(b.params || {}) }; params[r.dataset.key] = parseFloat(r.value); setBot(i, { style: b.style, params }); r.nextElementSibling.textContent = fmtKnob(parseFloat(r.value)); });
+    document.querySelectorAll(".tpreset").forEach(b => b.onclick = () => { const p = tpresets[b.dataset.k]; S.cfg = { ...S.cfg, players: 8, bots: p.bots.map(st => ({ style: st, params: {} })) }; renderSettings(); });
     $("#cfg-mode").onchange = () => { S.cfg = { ...S.cfg, mode: $("#cfg-mode").value, stack_bb: parseInt($("#cfg-stack").value, 10) || S.cfg.stack_bb }; renderSettings(); };
     $("#cfg-apply").onclick = async () => {
-      const body = { players: parseInt($("#cfg-players").value, 10), stack_bb: parseInt($("#cfg-stack").value, 10), mode: $("#cfg-mode").value, reveal_all: $("#cfg-reveal").checked, bots: [...document.querySelectorAll("#bots select")].map(s => s.value) };
+      const players = parseInt($("#cfg-players").value, 10);
+      const body = { players, stack_bb: parseInt($("#cfg-stack").value, 10), mode: $("#cfg-mode").value, reveal_all: $("#cfg-reveal").checked, bots: Array.from({ length: players - 1 }, (_, j) => botCfg(j + 1)) };
       render(await api("/api/new_table", body)); showTab("review");
     };
     $("#cfg-clear").onclick = async () => { if (confirm("Delete ALL stored hands? This cannot be undone.")) { await api("/api/clear", {}); statsDirty = true; render(await api("/api/state")); } };
@@ -376,6 +416,7 @@
     if (window.PT_STANDALONE) {
       $("#cfg-savedb").onclick = async () => download(await window.PT.saveDB(), "poker_hands.sqlite");
       $("#cfg-loaddb").onclick = () => $("#cfg-loadfile").click();
+      wireMyHands();
       $("#cfg-loadfile").onchange = async (e) => {
         const f = e.target.files[0]; e.target.value = "";
         if (!f || !confirm(`Replace the current hand database with "${f.name}"? Current hands are lost unless you saved them first.`)) return;

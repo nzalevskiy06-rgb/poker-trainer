@@ -12,15 +12,29 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 from .game import Game, Seat
-from .bots import Bot, STYLES, TableMemory
+from .bots import Bot, STYLES, STYLE_INFO, KNOBS, TableMemory, clean_overrides
 from .analysis import review_hand, aggregate, hand_flags
 from .db import DB
 
 STATIC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
+# Ready-made line-ups (7 bots for an 8-handed table; shorter tables take the first seats).
+TABLE_PRESETS = {
+    "live12": {"label": "Live 1/1–1/2 mix", "desc": "Typical low-stakes live table: a fish, a calling station, an old man coffee, a student, a regular, a gambler, a nit.",
+               "bots": ["fish", "station", "omc", "theory", "tag", "gambler", "nit"]},
+    "students": {"label": "University game", "desc": "Mostly math students who know the theory, one nit, one fish.",
+                 "bots": ["theory", "theory", "lag", "tag", "theory", "nit", "fish"]},
+    "soft": {"label": "Soft home game", "desc": "Fish, stations, a gambler, an OMC: practise pure value betting.",
+             "bots": ["fish", "station", "gambler", "omc", "fish", "station", "fish"]},
+    "tough": {"label": "Tough regs", "desc": "Students and regulars only: practise not getting exploited.",
+              "bots": ["theory", "tag", "lag", "theory", "tag", "lag", "nit"]},
+    "online": {"label": "Online mix", "desc": "The original line-up: TAG, LAG, fish, maniac, nit.",
+               "bots": ["tag", "lag", "fish", "maniac", "nit", "tag", "fish"]},
+}
 DEFAULT_CFG = {
     "players": 8,
     "stack_bb": 100,
-    "bots": ["tag", "lag", "fish", "maniac", "nit", "tag", "fish"],
+    # each bot: a style key, or {"style": key, "params": {knob: value}} (knobs in bots.KNOBS)
+    "bots": list(TABLE_PRESETS["live12"]["bots"]),
     # practice: everyone restarts at stack_bb every hand.
     # cash: stacks carry over; hero auto-rebuys when busted, can top up between hands; short bots rebuy.
     "mode": "practice",
@@ -54,14 +68,22 @@ class App:
             c["mode"] = "practice"
         n = max(2, min(8, int(c["players"])))
         stack = int(c["stack_bb"]) * 100
-        bots = list(c["bots"])
+        bots = []
+        for b in list(c["bots"]):
+            if isinstance(b, str):
+                b = {"style": b}
+            if not isinstance(b, dict):
+                continue
+            st = b.get("style") if b.get("style") in STYLES else "tag"
+            bots.append({"style": st, "params": clean_overrides(b.get("params"))})
         while len(bots) < n - 1:
-            bots.append("tag")
+            bots.append({"style": "tag", "params": {}})
         self.memory = TableMemory()  # what the new table has seen of you: nothing yet
         seats = [Seat(0, "You", stack, is_hero=True)]
         for i in range(1, n):
-            st = bots[i - 1] if bots[i - 1] in STYLES else "tag"
-            seats.append(Seat(i, f"{STYLES[st]['label']} {i}", stack, bot=Bot(st, self.rng, memory=self.memory)))
+            b = bots[i - 1]
+            seats.append(Seat(i, f"{STYLES[b['style']]['label']} {i}", stack,
+                              bot=Bot(b["style"], self.rng, memory=self.memory, overrides=b["params"])))
         self.cfg = c
         self.cfg["players"] = n
         self.cfg["bots"] = bots[: n - 1]
@@ -155,7 +177,10 @@ class App:
         g = self.game
         st = g.state(reveal_all=self.cfg["reveal_all"])
         st["cfg"] = self.cfg
-        st["styles"] = {k: v["label"] for k, v in STYLES.items()}
+        st["styles"] = {k: {"label": v["label"], **STYLE_INFO[k]} for k, v in STYLES.items()}
+        st["knobs"] = KNOBS
+        st["style_defaults"] = {k: {kn["key"]: v[kn["key"]] for kn in KNOBS} for k, v in STYLES.items()}
+        st["table_presets"] = TABLE_PRESETS
         st["review"] = self.last_review if g.over else None
         st["hand_id"] = self.last_hand_id if g.over else None
         elapsed = max(1.0, time.time() - self.session_start)

@@ -4,3 +4,6 @@
 __pycache__/
 *.pyc
 .DS_Store
+exports/
+.hands_key
+MY_PRIVATE_LINK.txt
